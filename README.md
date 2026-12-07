@@ -12,6 +12,8 @@ Etkinlik keşfi, etkinlik çevresi rotası ve bilet devri için mobil uygulama p
 
 Alt çubuk: **Ana Sayfa** (sol), **Ara** (orta), **Profil** (sağ).
 
+**Dil:** Türkçe ve Almanca. Ana sayfadaki **TR/DE** düğmesinden ya da Profil → Hesap → **Dil** menüsünden değiştirilir; seçim tarayıcıda hatırlanır. Tarayıcı dili Almancaysa uygulama ilk açılışta Almanca başlar.
+
 Etkinlikler, mekânlar ve fiyatlar örnek veridir. Tarihler her açılışta bugüne göre hesaplanır. Durum (biletler, bakiye, eklenen etkinlikler) tarayıcıda `localStorage`'da saklanır; Profil → Hesap → **Demo verisini sıfırla** ile sıfırlanır.
 
 ## Yerelde çalıştırma
@@ -46,5 +48,6 @@ public/
   index.html     Telefon çerçevesi
   style.css
   data.js        Şehirler, etkinlikler, mekânlar, örnek bilet ve ilanlar
+  i18n.js        Dil desteği: arayüz metinleri (TR/DE) ve örnek verinin Almanca çevirileri
   app.js         Ekranlar, rota planlama, bilet satış akışı
 ```
