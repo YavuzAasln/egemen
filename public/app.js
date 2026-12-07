@@ -2,9 +2,9 @@
 
 /* ============================== Yardımcılar ============================== */
 const $ = (s, r = document) => r.querySelector(s);
-const TL = (n) => '₺' + Math.round(n).toLocaleString('tr-TR');
+const TL = (n) => '₺' + Math.round(n).toLocaleString(LOCALE());
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const norm = (s) => String(s).toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ö/g, 'o').replace(/ü/g, 'u');
+const norm = (s) => String(s).toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ä/g, 'a').replace(/ß/g, 'ss');
 const pad2 = (n) => String(n).padStart(2, '0');
 const rand = (n) => Math.floor(Math.random() * n);
 
@@ -51,15 +51,15 @@ const fmtTime = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 const addMin = (d, m) => new Date(d.getTime() + m * 60000);
 function dayLabel(d) {
   const n = dayDiff(d);
-  if (n === 0) return 'Bugün';
-  if (n === 1) return 'Yarın';
-  return d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });
+  if (n === 0) return t('today');
+  if (n === 1) return t('tomorrow');
+  return d.toLocaleDateString(LOCALE(), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 const whenLabel = (e) => `${dayLabel(e.start)} · ${fmtTime(e.start)}`;
 function countdown(ms) {
-  if (ms <= 0) return 'başladı';
+  if (ms <= 0) return t('started');
   const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
-  return d ? `${d} gün ${h} sa` : h ? `${h} sa ${mm} dk` : `${mm} dk`;
+  return d ? t('cd.d', { d, h }) : h ? t('cd.h', { h, m: mm }) : t('min', { m: mm });
 }
 
 /* Bugüne ayarlı etkinlik saati geçmişse yakın bir saate kaydırılır; demo her saatte dolu görünür. */
@@ -120,7 +120,26 @@ const cityById = (id) => CITIES.find((c) => c.id === id) || CITIES[0];
 const catOf = (id) => CATS.find((c) => c.id === id) || CATS[0];
 const ticket = (id) => state.tickets.find((t) => t.id === id);
 const eventsIn = (cityId) => allEvents().filter((e) => e.city === cityId && e.start.getTime() >= Date.now() - 30 * 60000).sort((a, b) => a.start - b.start);
-const priceLabel = (e) => (e.price === 0 ? 'Ücretsiz' : e.price == null ? 'Fiyat bilgisi yok' : TL(e.price));
+const priceLabel = (e) => (e.price === 0 ? t('free') : e.price == null ? t('noPrice') : TL(e.price));
+
+/* Görüntülenecek (çevrilmiş) metinler. Harita aramaları özgün Türkçe adları kullanmaya devam eder. */
+const catName = (c) => dt('cats', c.id, null, c.name);
+const srcName = (k) => dt('src', k, null, SRC[k].n);
+const evTitle = (e) => dt('events', e.id, 'title', e.title);
+const evDesc = (e) => (e.id.startsWith('u') && e.src === 'topluluk' ? t('ue.desc') : dt('events', e.id, 'desc', e.desc));
+const evOrg = (e) => (e.id.startsWith('u') && e.src === 'topluluk' ? t('ue.org') : dt('orgs', e.org, null, e.org));
+const plName = (p) => dt('places', p.id, 'name', p.name);
+const plDesc = (p) => dt('places', p.id, 'desc', p.desc);
+const cityBlurb = (c) => dt('cities', c.id, 'blurb', c.blurb);
+const firstTime = (c) => t('guide.first', { loc: c.loc, name: c.name });
+function seatLabel(s) {
+  const str = String(s);
+  if (str === 'Serbest giriş') return t('seat.free');
+  if (str === 'Atölye girişi') return t('seat.workshop');
+  let m = str.match(/^Masa (\d+)$/); if (m) return t('seat.table', { n: m[1] });
+  m = str.match(/^Kapı (\d+)$/); if (m) return t('seat.gate', { n: m[1] });
+  return str;
+}
 const guaranteed = (face) => Math.round((face * GUARANTEE_RATIO) / 10) * 10;
 const netOf = (price) => Math.round(price * (1 - COMMISSION));
 
@@ -137,8 +156,8 @@ function leg(a, b) {
   if (walk <= 20) return { mode: 'walk', min: walk, km };
   return { mode: 'car', min: Math.max(6, Math.round((km / 28) * 60) + 3), km };
 }
-const legLabel = (l) => (l.mode === 'walk' ? `🚶 ${l.min} dk yürüyüş` : `🚕 ${l.min} dk araçla`);
-const fmtKm = (km) => km.toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' km';
+const legLabel = (l) => t(l.mode === 'walk' ? 'leg.walk' : 'leg.car', { m: l.min });
+const fmtKm = (km) => km.toLocaleString(LOCALE(), { maximumFractionDigits: 1 }) + ' km';
 
 function orderStops(list, venue, mode) {
   const far = [...list].sort((a, b) => haversine(b.coord, venue) - haversine(a.coord, venue)); // uzaktan yakına
@@ -167,30 +186,30 @@ function schedule(e, mode, stops) {
   const items = [];
   const user = cityById(e.city).coord;
   if (mode === 'before') {
-    let t = addMin(e.start, -15), next = venue;
-    items.unshift({ kind: 'venue', time: t, label: 'Salonda ol', note: '15 dk önce giriş' });
+    let cur_t = addMin(e.start, -15), next = venue;
+    items.unshift({ kind: 'venue', time: cur_t, label: t('plan.beThere'), note: t('plan.entry') });
     for (let i = stops.length - 1; i >= 0; i--) {
       const p = stops[i], l = leg(p.coord, next);
-      const end = addMin(t, -l.min), start = addMin(end, -p.dur);
+      const end = addMin(cur_t, -l.min), start = addMin(end, -p.dur);
       items.unshift({ kind: 'leg', leg: l });
       items.unshift({ kind: 'stop', place: p, start, end });
-      t = start; next = p.coord;
+      cur_t = start; next = p.coord;
     }
     const first = stops[0];
     const toFirst = leg(user, first ? first.coord : venue);
     const leave = addMin(first ? items[0].start : addMin(e.start, -15), -toFirst.min);
     return { mode, stops, items, leave, toFirst, total: Math.round((addMin(e.start, -15) - leave) / 60000) };
   }
-  let t = addMin(e.start, e.dur + 10), prev = venue;
-  items.push({ kind: 'venue', time: addMin(e.start, e.dur), label: 'Etkinlik biter', note: '10 dk çıkış payı' });
+  let cur_t = addMin(e.start, e.dur + 10), prev = venue;
+  items.push({ kind: 'venue', time: addMin(e.start, e.dur), label: t('plan.ends'), note: t('plan.exit') });
   stops.forEach((p) => {
     const l = leg(prev, p.coord);
-    const start = addMin(t, l.min), end = addMin(start, p.dur);
+    const start = addMin(cur_t, l.min), end = addMin(start, p.dur);
     items.push({ kind: 'leg', leg: l });
     items.push({ kind: 'stop', place: p, start, end });
-    t = end; prev = p.coord;
+    cur_t = end; prev = p.coord;
   });
-  return { mode, stops, items, leave: addMin(e.start, e.dur), total: Math.round((t - addMin(e.start, e.dur)) / 60000) };
+  return { mode, stops, items, leave: addMin(e.start, e.dur), total: Math.round((cur_t - addMin(e.start, e.dur)) / 60000) };
 }
 function buildPlan(e, mode, budget) {
   const venue = e.coord;
@@ -238,7 +257,7 @@ function mapSvg(e, plan) {
     if (p.kind === 'venue') return `<g transform="translate(${x} ${y})"><circle r="15" fill="#ff6a4d" opacity=".22"/><circle r="10" fill="#ff6a4d" stroke="#fff" stroke-width="3"/><text y="4" text-anchor="middle" font-size="11" fill="#fff" font-weight="800">★</text></g>`;
     return `<g transform="translate(${x} ${y})"><circle r="11" fill="#5b3df5" stroke="#fff" stroke-width="3"/><text y="4.2" text-anchor="middle" font-size="11.5" fill="#fff" font-weight="800">${p.n}</text></g>`;
   }).join('');
-  return `<div class="map"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Rota haritası (şematik)"><rect width="${W}" height="${H}" fill="#e6ebf5"/>${park}${streets}<polyline points="${route}" fill="none" stroke="#5b3df5" stroke-width="3.2" stroke-dasharray="1 7" stroke-linecap="round" stroke-linejoin="round"/>${pins}</svg><span class="cap">Şematik harita · ★ etkinlik mekânı</span></div>`;
+  return `<div class="map"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t('map.aria')}"><rect width="${W}" height="${H}" fill="#e6ebf5"/>${park}${streets}<polyline points="${route}" fill="none" stroke="#5b3df5" stroke-width="3.2" stroke-dasharray="1 7" stroke-linecap="round" stroke-linejoin="round"/>${pins}</svg><span class="cap">${t('map.cap')}</span></div>`;
 }
 
 function gmapsRoute(e, plan) {
@@ -257,15 +276,15 @@ function poster(e, cls = '', badges = '') {
   const c = catOf(e.cat), h = hash(e.id);
   return `<div class="poster ${cls}" style="--g1:${c.g[0]};--g2:${c.g[1]};--x:${40 + (h % 40)}%;--y:${-40 + ((h >> 3) % 30)}%">${badges ? `<div class="pbadges">${badges}</div>` : ''}<span class="poster-emoji">${c.emoji}</span></div>`;
 }
-const srcChip = (e) => `<span class="src ${SRC[e.src].c}">${SRC[e.src].n}</span>`;
+const srcChip = (e) => `<span class="src ${SRC[e.src].c}">${srcName(e.src)}</span>`;
 const priceHtml = (e) => `<span class="price ${e.price === 0 ? 'free' : ''}">${priceLabel(e)}</span>`;
 
 function cardBig(e, ad) {
-  const badges = (ad ? `<span class="pbadge ad">Sponsorlu · ${cityById(e.city).name}</span>` : e.sponsored ? '<span class="pbadge ad">Sponsorlu</span>' : '');
+  const badges = (ad ? `<span class="pbadge ad">${t('sponsored')} · ${cityById(e.city).name}</span>` : e.sponsored ? `<span class="pbadge ad">${t('sponsored')}</span>` : '');
   return `<button class="card-big" data-act="event" data-id="${e.id}">
     ${poster(e, '', badges)}
     <div class="cb-body">
-      <div class="cb-title">${esc(e.title)}</div>
+      <div class="cb-title">${esc(evTitle(e))}</div>
       <div class="cb-meta">${ic('calendar', 13)}${whenLabel(e)}</div>
       <div class="cb-meta">${ic('pin', 13)}${esc(e.venue)}</div>
       <div class="cb-foot">${priceHtml(e)}${srcChip(e)}</div>
@@ -275,18 +294,18 @@ function rowEv(e) {
   return `<button class="row-ev" data-act="event" data-id="${e.id}">
     ${poster(e)}
     <div class="re-body">
-      <div class="re-title">${esc(e.title)}</div>
+      <div class="re-title">${esc(evTitle(e))}</div>
       <div class="re-meta">${whenLabel(e)} · ${esc(e.venue)}</div>
-      <div class="re-foot">${priceHtml(e)}${srcChip(e)}${e.sponsored ? '<span class="src com">Sponsorlu</span>' : ''}</div>
+      <div class="re-foot">${priceHtml(e)}${srcChip(e)}${e.sponsored ? `<span class="src com">${t('sponsored')}</span>` : ''}</div>
     </div></button>`;
 }
 function guideCardHtml(c) {
   const ps = PLACES.filter((p) => p.city === c.id).slice(0, 3);
   return `<button class="guide-card" style="--g1:${c.g[0]};--g2:${c.g[1]}" data-act="guide" data-id="${c.id}">
-    <div class="gt">Şehir rehberi</div>
-    <h3>${c.name}'de ilk kez misin?</h3>
-    <p>Nereye gideceğini bilmiyorsan etkinlikten önce ve sonra gezilecek yerleri biz önerelim.</p>
-    <div class="gp">${ps.map((p) => `<span>${p.emoji} ${esc(p.name.split(':')[0])}</span>`).join('')}</div>
+    <div class="gt">${t('guide.tag')}</div>
+    <h3>${esc(firstTime(c))}</h3>
+    <p>${t('guide.cardP')}</p>
+    <div class="gp">${ps.map((p) => `<span>${p.emoji} ${esc(plName(p).split(':')[0])}</span>`).join('')}</div>
     <span class="ge">${c.emoji}</span></button>`;
 }
 
@@ -315,42 +334,44 @@ VIEWS.home = () => {
   const soon = all.filter((e) => dayDiff(e.start) <= 1);
   const gov = all.filter((e) => e.src === 'belediye');
   const others = CITIES.filter((c) => c.id !== city.id);
+  const lang = LANGS.find((l) => l.id === LANG);
   return `<div class="scroll">
     <div class="home-head">
       <div class="brand-mark"><span class="bm-logo">K</span><span class="bm-name">Kultour</span></div>
       <div class="hh-right">
         <button class="city-btn" data-act="sheet" data-sheet="city">${ic('pin', 16, 2)}<span>${city.name}</span>${ic('chevD', 14, 2.4)}</button>
+        <button class="icon-btn lang-btn" data-act="sheet" data-sheet="lang" aria-label="${t('home.lang')}">${lang.id.toUpperCase()}</button>
         <button class="icon-btn" data-act="bell">${ic('bell', 20)}<i class="dot"></i></button>
       </div>
     </div>
-    <h1 class="hero-title">${city.loc} bu hafta<br><span>neler oluyor?</span></h1>
-    <button class="fake-search" data-act="tab" data-tab="search">${ic('search', 18)}<span>Etkinlik, mekân veya şehir ara</span></button>
+    <h1 class="hero-title">${esc(t('home.heroA', { loc: city.loc, name: city.name }))}<br><span>${esc(t('home.heroB', { loc: city.loc, name: city.name }))}</span></h1>
+    <button class="fake-search" data-act="tab" data-tab="search">${ic('search', 18)}<span>${t('home.search')}</span></button>
     <div class="chips scroll-x">
-      <button class="chip ${state.interests.length ? '' : 'on'}" data-act="interest" data-id="all">✨ Hepsi</button>
-      ${CATS.map((c) => `<button class="chip ${state.interests.includes(c.id) ? 'on' : ''}" data-act="interest" data-id="${c.id}">${c.emoji} ${c.name}</button>`).join('')}
+      <button class="chip ${state.interests.length ? '' : 'on'}" data-act="interest" data-id="all">${t('home.all')}</button>
+      ${CATS.map((c) => `<button class="chip ${state.interests.includes(c.id) ? 'on' : ''}" data-act="interest" data-id="${c.id}">${c.emoji} ${catName(c)}</button>`).join('')}
     </div>
 
-    <div class="sec"><h2>Sana özel</h2><span>${picks.length} etkinlik</span></div>
-    ${picks.length || ads.length ? `<div class="hscroll scroll-x">${ads.slice(0, 1).map((e) => cardBig(e, true)).join('')}${picks.map((e) => cardBig(e)).join('')}</div>` : `<div class="empty"><div class="em">🔍</div><b>Bu ilgi alanında etkinlik yok</b>Başka bir kategori seç ya da şehrini değiştir.</div>`}
+    <div class="sec"><h2>${t('home.forYou')}</h2><span>${t('nEvents', { n: picks.length })}</span></div>
+    ${picks.length || ads.length ? `<div class="hscroll scroll-x">${ads.slice(0, 1).map((e) => cardBig(e, true)).join('')}${picks.map((e) => cardBig(e)).join('')}</div>` : `<div class="empty"><div class="em">🔍</div><b>${t('home.emptyB')}</b>${t('home.emptyT')}</div>`}
 
     <button class="banner" data-act="sheet" data-sheet="add">
       <span class="bi">📣</span>
-      <span><b>Duyduğun bir etkinlik mi var?</b><small>Ekle, topluluğa duyur. Her etkinlik için +${JETON_PER_EVENT} jeton kazan.</small></span>
+      <span><b>${t('home.addB')}</b><small>${t('home.addS', { n: JETON_PER_EVENT })}</small></span>
       <span class="go">${ic('plus', 18, 2.4)}</span>
     </button>
 
-    <div class="sec"><h2>Bugün ve yarın</h2><span>${soon.length} etkinlik</span></div>
-    <div class="list">${(soon.length ? soon : all.slice(0, 3)).map(rowEv).join('') || '<div class="empty">Yakın tarihte etkinlik yok.</div>'}</div>
+    <div class="sec"><h2>${t('home.soon')}</h2><span>${t('nEvents', { n: soon.length })}</span></div>
+    <div class="list">${(soon.length ? soon : all.slice(0, 3)).map(rowEv).join('') || `<div class="empty">${t('home.noSoon')}</div>`}</div>
 
     <button class="banner teal" data-act="guide" data-id="${city.id}">
       <span class="bi">🧭</span>
-      <span><b>${city.name}'de ilk kez misin?</b><small>Etkinlikten önce ve sonra nereyi gezeceğini keşfet.</small></span>
+      <span><b>${esc(firstTime(city))}</b><small>${t('home.guideS')}</small></span>
       <span class="go">${ic('chevR', 18, 2.4)}</span>
     </button>
 
-    ${gov.length ? `<div class="sec"><h2>Belediye etkinlikleri</h2><span>${gov.length} etkinlik</span></div><div class="list">${gov.map(rowEv).join('')}</div>` : ''}
+    ${gov.length ? `<div class="sec"><h2>${t('home.gov')}</h2><span>${t('nEvents', { n: gov.length })}</span></div><div class="list">${gov.map(rowEv).join('')}</div>` : ''}
 
-    <div class="sec"><h2>Başka şehirler</h2></div>
+    <div class="sec"><h2>${t('home.others')}</h2></div>
     <div class="chips scroll-x" style="margin-top:0">${others.map((c) => `<button class="chip" data-act="search-city" data-id="${c.id}">${c.emoji} ${c.name}</button>`).join('')}</div>
   </div>`;
 };
@@ -362,7 +383,8 @@ function searchEvents() {
     if (S.city !== 'all' && e.city !== S.city) return false;
     if (S.cat !== 'all' && e.cat !== S.cat) return false;
     if (S.date && dkey(e.start) !== S.date) return false;
-    if (q && !norm(`${e.title} ${e.venue} ${cityById(e.city).name} ${catOf(e.cat).name} ${e.org}`).includes(q)) return false;
+    // Hem özgün Türkçe hem çevrilmiş metinde arar.
+    if (q && !norm(`${e.title} ${evTitle(e)} ${e.venue} ${cityById(e.city).name} ${catOf(e.cat).name} ${catName(catOf(e.cat))} ${e.org} ${evOrg(e)}`).includes(q)) return false;
     return true;
   }).sort((a, b) => a.start - b.start);
 }
@@ -370,54 +392,54 @@ function searchResults() {
   const list = searchEvents();
   const qn = norm(S.q.trim());
   const guideCity = S.city !== 'all' ? cityById(S.city) : CITIES.find((c) => qn && norm(c.name) === qn);
-  const dl = S.date ? dayLabel(new Date(S.date + 'T12:00:00')) : 'Tüm tarihler';
+  const dl = S.date ? dayLabel(new Date(S.date + 'T12:00:00')) : t('search.allDates');
   return `${guideCity ? guideCardHtml(guideCity) : ''}
-    <div class="result-head"><b>${list.length} etkinlik</b><span>${dl}</span></div>
-    ${list.length ? `<div class="list">${list.map(rowEv).join('')}</div>` : `<div class="empty"><div class="em">🗓️</div><b>Bu aramada etkinlik bulunamadı</b>Tarihi ya da şehri değiştirmeyi dene.<div style="margin-top:14px"><button class="btn soft sm" data-act="search-clear">Filtreleri temizle</button></div></div>`}`;
+    <div class="result-head"><b>${t('nEvents', { n: list.length })}</b><span>${dl}</span></div>
+    ${list.length ? `<div class="list">${list.map(rowEv).join('')}</div>` : `<div class="empty"><div class="em">🗓️</div><b>${t('search.emptyB')}</b>${t('search.emptyT')}<div style="margin-top:14px"><button class="btn soft sm" data-act="search-clear">${t('search.clear')}</button></div></div>`}`;
 }
 VIEWS.search = () => {
   const days = Array.from({ length: 10 }, (_, i) => addDays(startOfDay(new Date()), i));
   return `<div class="scroll">
-    <h1 class="page-title">Ara</h1>
-    <label class="searchbox">${ic('search', 18)}<input id="q" type="search" placeholder="Şehir, etkinlik veya mekân ara" value="${esc(S.q)}" autocomplete="off"></label>
+    <h1 class="page-title">${t('search.title')}</h1>
+    <label class="searchbox">${ic('search', 18)}<input id="q" type="search" placeholder="${esc(t('search.ph'))}" value="${esc(S.q)}" autocomplete="off"></label>
     <div class="chips scroll-x">
-      <button class="chip ${S.city === 'all' ? 'on' : ''}" data-act="search-city" data-id="all">🇹🇷 Tüm şehirler</button>
+      <button class="chip ${S.city === 'all' ? 'on' : ''}" data-act="search-city" data-id="all">${t('search.allCities')}</button>
       ${CITIES.map((c) => `<button class="chip ${S.city === c.id ? 'on' : ''}" data-act="search-city" data-id="${c.id}">${c.emoji} ${c.name}</button>`).join('')}
     </div>
     <div class="datestrip scroll-x">
-      <button class="dchip all ${S.date ? '' : 'on'}" data-act="search-date" data-id="">Tümü</button>
-      ${days.map((d) => `<button class="dchip ${S.date === dkey(d) ? 'on' : ''}" data-act="search-date" data-id="${dkey(d)}"><small>${dayDiff(d) === 0 ? 'Bugün' : d.toLocaleDateString('tr-TR', { weekday: 'short' })}</small><b>${d.getDate()}</b></button>`).join('')}
+      <button class="dchip all ${S.date ? '' : 'on'}" data-act="search-date" data-id="">${t('search.allDays')}</button>
+      ${days.map((d) => `<button class="dchip ${S.date === dkey(d) ? 'on' : ''}" data-act="search-date" data-id="${dkey(d)}"><small>${dayDiff(d) === 0 ? t('today') : d.toLocaleDateString(LOCALE(), { weekday: 'short' })}</small><b>${d.getDate()}</b></button>`).join('')}
     </div>
     <div class="chips scroll-x">
-      <button class="chip ${S.cat === 'all' ? 'on' : ''}" data-act="search-cat" data-id="all">Tüm türler</button>
-      ${CATS.map((c) => `<button class="chip ${S.cat === c.id ? 'on' : ''}" data-act="search-cat" data-id="${c.id}">${c.emoji} ${c.name}</button>`).join('')}
+      <button class="chip ${S.cat === 'all' ? 'on' : ''}" data-act="search-cat" data-id="all">${t('search.allCats')}</button>
+      ${CATS.map((c) => `<button class="chip ${S.cat === c.id ? 'on' : ''}" data-act="search-cat" data-id="${c.id}">${c.emoji} ${catName(c)}</button>`).join('')}
     </div>
     <div id="results">${searchResults()}</div>
   </div>`;
 };
 
 /* ---- Etkinlik detayı ---- */
-VIEWS.event = (t) => {
-  const e = evById(t.id);
-  if (!e) return '<div class="scroll"><div class="empty">Etkinlik bulunamadı.</div></div>';
-  const tab = t.tab || 'info';
+VIEWS.event = (tt) => {
+  const e = evById(tt.id);
+  if (!e) return `<div class="scroll"><div class="empty">${t('ev.notFound')}</div></div>`;
+  const tab = tt.tab || 'info';
   const mine = state.tickets.find((x) => x.eventId === e.id && (x.status === 'active' || x.status === 'listed'));
   const body = tab === 'explore' ? evExplore(e) : tab === 'tickets' ? evTickets(e) : evInfo(e);
   const city = cityById(e.city);
   return `<div class="scroll nopad">
-    <div class="float-bar"><button class="fab" data-act="back" aria-label="Geri">${ic('chevL', 20, 2.2)}</button></div>
-    ${poster(e, 'ev-hero', e.sponsored ? '<span class="pbadge ad">Sponsorlu</span>' : '')}
+    <div class="float-bar"><button class="fab" data-act="back" aria-label="${t('back')}">${ic('chevL', 20, 2.2)}</button></div>
+    ${poster(e, 'ev-hero', e.sponsored ? `<span class="pbadge ad">${t('sponsored')}</span>` : '')}
     <div class="ev-sheet">
-      <div class="ev-tags"><span class="src org">${catOf(e.cat).emoji} ${catOf(e.cat).name}</span>${srcChip(e)}</div>
-      <h1>${esc(e.title)}</h1>
+      <div class="ev-tags"><span class="src org">${catOf(e.cat).emoji} ${catName(catOf(e.cat))}</span>${srcChip(e)}</div>
+      <h1>${esc(evTitle(e))}</h1>
       <div class="ev-meta">
         <div>${ic('calendar', 18)}<span>${dayLabel(e.start)}, ${fmtTime(e.start)} – ${fmtTime(addMin(e.start, e.dur))}</span></div>
         <div>${ic('pin', 18)}<span>${esc(e.venue)} · ${city.name}</span></div>
       </div>
       <div class="seg">
-        <button class="${tab === 'info' ? 'on' : ''}" data-act="event-tab" data-tab="info">Detay</button>
-        <button class="${tab === 'explore' ? 'on' : ''}" data-act="event-tab" data-tab="explore">Çevre &amp; Rota</button>
-        <button class="${tab === 'tickets' ? 'on' : ''}" data-act="event-tab" data-tab="tickets">Biletler</button>
+        <button class="${tab === 'info' ? 'on' : ''}" data-act="event-tab" data-tab="info">${t('ev.tabInfo')}</button>
+        <button class="${tab === 'explore' ? 'on' : ''}" data-act="event-tab" data-tab="explore">${t('ev.tabExplore')}</button>
+        <button class="${tab === 'tickets' ? 'on' : ''}" data-act="event-tab" data-tab="tickets">${t('ev.tabTickets')}</button>
       </div>
       ${body}
     </div>
@@ -426,29 +448,30 @@ VIEWS.event = (t) => {
 function ctaBar(e, mine, tab) {
   if (tab === 'explore') return '';
   if (mine) {
-    return `<div class="cta-bar"><button class="btn ghost grow" data-act="ticket" data-id="${mine.id}">${ic('ticket', 18)} Biletimi gör</button><button class="btn accent grow" data-act="sheet" data-sheet="sell" data-id="${mine.id}">${ic('swap', 18)} Bileti sat</button></div>`;
+    return `<div class="cta-bar"><button class="btn ghost grow" data-act="ticket" data-id="${mine.id}">${ic('ticket', 18)} ${t('cta.myTicket')}</button><button class="btn accent grow" data-act="sheet" data-sheet="sell" data-id="${mine.id}">${ic('swap', 18)} ${t('cta.sell')}</button></div>`;
   }
   const free = e.price === 0;
-  return `<div class="cta-bar"><div class="cta-price"><small>${free ? 'Katılım' : 'Resmî bilet'}</small><b>${priceLabel(e)}</b></div><button class="btn primary grow" data-act="buy" data-id="${e.id}">${free ? 'Yerimi ayır' : 'Bilet al'}</button></div>`;
+  return `<div class="cta-bar"><div class="cta-price"><small>${free ? t('cta.entry') : t('cta.official')}</small><b>${priceLabel(e)}</b></div><button class="btn primary grow" data-act="buy" data-id="${e.id}">${free ? t('cta.reserve') : t('cta.buy')}</button></div>`;
 }
 function evInfo(e) {
   const city = cityById(e.city);
   const l = leg(city.coord, e.coord);
   const km = haversine(city.coord, e.coord) * 1.3;
   const resale = state.listings.filter((x) => x.eventId === e.id);
+  const hrs = (Math.round(e.dur / 6) / 10).toLocaleString(LOCALE());
   return `
-    <div class="box"><h4>Etkinlik hakkında</h4><p>${esc(e.desc)}</p></div>
+    <div class="box"><h4>${t('info.about')}</h4><p>${esc(evDesc(e))}</p></div>
     <div class="box">
-      <div class="kv"><span>Düzenleyen</span><b>${esc(e.org)}</b></div>
-      <div class="kv"><span>Kaynak</span><b>${SRC[e.src].n}</b></div>
-      <div class="kv"><span>Süre</span><b>~${Math.round(e.dur / 6) / 10} saat</b></div>
-      <div class="kv"><span>Fiyat</span><b>${priceLabel(e)}</b></div>
-      ${e.seats ? `<div class="kv"><span>Kalan kontenjan</span><b>${e.seats}</b></div>` : ''}
+      <div class="kv"><span>${t('info.org')}</span><b>${esc(evOrg(e))}</b></div>
+      <div class="kv"><span>${t('info.src')}</span><b>${srcName(e.src)}</b></div>
+      <div class="kv"><span>${t('info.dur')}</span><b>${t('info.hours', { h: hrs })}</b></div>
+      <div class="kv"><span>${t('info.price')}</span><b>${priceLabel(e)}</b></div>
+      ${e.seats ? `<div class="kv"><span>${t('info.seats')}</span><b>${e.seats}</b></div>` : ''}
     </div>
     <button class="banner teal" style="margin:0 0 12px;width:100%" data-act="event-tab" data-tab="explore">
-      <span class="bi">🧭</span><span><b>Etkinlikten önce ve sonra ne yapılır?</b><small>Mekâna ${fmtKm(km)} · ${legLabel(l)}. Rota hazırla.</small></span><span class="go">${ic('chevR', 18, 2.4)}</span>
+      <span class="bi">🧭</span><span><b>${t('info.exploreB')}</b><small>${t('info.exploreS', { km: fmtKm(km), leg: legLabel(l) })}</small></span><span class="go">${ic('chevR', 18, 2.4)}</span>
     </button>
-    ${resale.length ? `<button class="box" style="width:100%;text-align:left" data-act="event-tab" data-tab="tickets"><h4>${ic('swap', 15)} ${resale.length} devredilen bilet var</h4><p>En düşük fiyat ${TL(Math.min(...resale.map((x) => x.price)))}. Biletler sekmesinden gör.</p></button>` : ''}`;
+    ${resale.length ? `<button class="box" style="width:100%;text-align:left" data-act="event-tab" data-tab="tickets"><h4>${ic('swap', 15)} ${t('info.resaleB', { n: resale.length })}</h4><p>${t('info.resaleT', { p: TL(Math.min(...resale.map((x) => x.price))) })}</p></button>` : ''}`;
 }
 function evExplore(e) {
   const city = cityById(e.city);
@@ -460,155 +483,158 @@ function evExplore(e) {
   const items = plan.items.map((it) => {
     if (it.kind === 'leg') return `<div class="tl-item"><div></div><div class="tl-dot"></div><div class="tl-leg">${legLabel(it.leg)}</div></div>`;
     if (it.kind === 'venue') {
-      return `<div class="tl-item"><div class="tl-time">${fmtTime(it.time)}<small>${before ? 'varış' : 'bitiş'}</small></div><div class="tl-dot v"><i></i></div>
+      return `<div class="tl-item"><div class="tl-time">${fmtTime(it.time)}<small>${before ? t('exp.arrive') : t('exp.end')}</small></div><div class="tl-dot v"><i></i></div>
         <div class="tl-card venue"><div class="tt"><span class="e">${catOf(e.cat).emoji}</span>${it.label}</div><p>${esc(e.venue)} · ${it.note}</p></div></div>`;
     }
     const p = it.place;
-    return `<div class="tl-item"><div class="tl-time">${fmtTime(it.start)}<small>${p.dur} dk</small></div><div class="tl-dot"><i></i></div>
-      <div class="tl-card"><div class="tt"><span class="e">${p.emoji}</span>${esc(p.name)}</div><p>${esc(p.desc)}</p>
-      <div class="tm"><span>${fmtTime(it.start)} – ${fmtTime(it.end)}</span><a href="${gmapsPlace(p, city)}" target="_blank" rel="noopener">Haritada aç ${ic('external', 12, 2.2)}</a></div></div></div>`;
+    return `<div class="tl-item"><div class="tl-time">${fmtTime(it.start)}<small>${t('min', { m: p.dur })}</small></div><div class="tl-dot"><i></i></div>
+      <div class="tl-card"><div class="tt"><span class="e">${p.emoji}</span>${esc(plName(p))}</div><p>${esc(plDesc(p))}</p>
+      <div class="tm"><span>${fmtTime(it.start)} – ${fmtTime(it.end)}</span><a href="${gmapsPlace(p, city)}" target="_blank" rel="noopener">${t('exp.openMap')} ${ic('external', 12, 2.2)}</a></div></div></div>`;
   }).join('');
   const stats = before
-    ? `<div><small>Yola çık</small><b>${fmtTime(plan.leave)}</b></div><div><small>Salonda ol</small><b>${fmtTime(arrive)}</b></div><div class="hl"><small>Etkinlik</small><b>${fmtTime(e.start)}</b></div>`
-    : `<div class="hl"><small>Etkinlik biter</small><b>${fmtTime(addMin(e.start, e.dur))}</b></div><div><small>Gezi süresi</small><b>${plan.total} dk</b></div><div><small>Rota biter</small><b>${fmtTime(addMin(addMin(e.start, e.dur), plan.total))}</b></div>`;
+    ? `<div><small>${t('exp.leave')}</small><b>${fmtTime(plan.leave)}</b></div><div><small>${t('plan.beThere')}</small><b>${fmtTime(arrive)}</b></div><div class="hl"><small>${t('exp.event')}</small><b>${fmtTime(e.start)}</b></div>`
+    : `<div class="hl"><small>${t('plan.ends')}</small><b>${fmtTime(addMin(e.start, e.dur))}</b></div><div><small>${t('exp.tourDur')}</small><b>${t('min', { m: plan.total })}</b></div><div><small>${t('exp.routeEnds')}</small><b>${fmtTime(addMin(addMin(e.start, e.dur), plan.total))}</b></div>`;
   return `
-    <div class="loc-card"><div class="lp">${ic('pin', 20, 2)}</div><div><b>Konumundan etkinlik mekânına ${fmtKm(km)}</b><small>🚶 ${walk} dk yürüyüş · 🚕 ~${car} dk araçla. Uzaksa erken çıkıp çevreyi keşfetmeni öneririz.</small></div></div>
+    <div class="loc-card"><div class="lp">${ic('pin', 20, 2)}</div><div><b>${t('exp.locB', { km: fmtKm(km) })}</b><small>${t('exp.locS', { w: walk, c: car })}</small></div></div>
     <div class="mini-seg">
-      <button class="${before ? 'on' : ''}" data-act="exp-mode" data-mode="before">Etkinlikten önce</button>
-      <button class="${!before ? 'on' : ''}" data-act="exp-mode" data-mode="after">Etkinlikten sonra</button>
+      <button class="${before ? 'on' : ''}" data-act="exp-mode" data-mode="before">${t('exp.before')}</button>
+      <button class="${!before ? 'on' : ''}" data-act="exp-mode" data-mode="after">${t('exp.after')}</button>
     </div>
-    <div class="chips flush">${[1, 2, 3].map((h) => `<button class="chip ${exp.hours === h ? 'on' : ''}" data-act="exp-hours" data-h="${h}">${ic('clock', 14, 2)} ${h} saatim var</button>`).join('')}</div>
+    <div class="chips flush">${[1, 2, 3].map((h) => `<button class="chip ${exp.hours === h ? 'on' : ''}" data-act="exp-hours" data-h="${h}">${ic('clock', 14, 2)} ${t('exp.hours', { h })}</button>`).join('')}</div>
     <div class="plan-stats">${stats}</div>
     ${plan.stops.length ? mapSvg(e, plan) : ''}
     <div class="tl">${items}</div>
-    ${plan.stops.length ? '' : `<div class="note warn">${ic('clock', 16)}<span>Bu saat aralığında açık ve yakın bir durak bulunamadı. Süreyi uzatmayı ya da önce/sonra seçimini değiştirmeyi dene.</span></div>`}
+    ${plan.stops.length ? '' : `<div class="note warn">${ic('clock', 16)}<span>${t('exp.noStops')}</span></div>`}
     <div class="btn-row">
       <a class="btn ghost" href="${gmapsRoute(e, plan)}" target="_blank" rel="noopener">${ic('map', 18)} Google Maps</a>
-      <button class="btn primary" data-act="sheet" data-sheet="transport" data-id="${e.id}">${ic('nav', 18)} Yandex Go ile git</button>
+      <button class="btn primary" data-act="sheet" data-sheet="transport" data-id="${e.id}">${ic('nav', 18)} ${t('exp.yandex')}</button>
     </div>
-    <div class="note">${ic('info', 16)}<span>Duraklar etkinlik mekânına yakınlığa göre seçilir. Kultour rotayı planlar, ulaşım için Google Maps ve Yandex Go'ya yönlendirir.</span></div>`;
+    <div class="note">${ic('info', 16)}<span>${t('exp.note')}</span></div>`;
 }
 function evTickets(e) {
   const ls = state.listings.filter((l) => l.eventId === e.id).sort((a, b) => a.price - b.price);
-  const off = `<div class="mk-row"><div class="avatar">🎟️</div><div class="mi"><b>Resmî satış</b><small>${esc(e.org)}${e.seats ? ` · ${e.seats} kontenjan` : ''}</small></div><div class="mk-price"><b>${priceLabel(e)}</b></div><button class="btn primary sm" data-act="buy" data-id="${e.id}">${e.price === 0 ? 'Ayır' : 'Al'}</button></div>`;
+  const off = `<div class="mk-row"><div class="avatar">🎟️</div><div class="mi"><b>${t('tk.official')}</b><small>${esc(evOrg(e))}${e.seats ? ` · ${t('tk.quota', { n: e.seats })}` : ''}</small></div><div class="mk-price"><b>${priceLabel(e)}</b></div><button class="btn primary sm" data-act="buy" data-id="${e.id}">${e.price === 0 ? t('tk.reserve') : t('tk.buy')}</button></div>`;
   const rows = ls.map((l) => {
     const cheaper = e.price > l.price;
-    return `<div class="mk-row"><div class="avatar">${esc(l.seller[0])}</div><div class="mi"><b>${l.mine ? 'Senin ilanın' : esc(l.seller)}</b><small>${ic('shield', 13, 2)} Kultour doğrulamalı bilet</small></div>
+    return `<div class="mk-row"><div class="avatar">${esc(l.seller[0])}</div><div class="mi"><b>${l.mine ? t('tk.yours') : esc(l.seller)}</b><small>${ic('shield', 13, 2)} ${t('tk.verified')}</small></div>
       <div class="mk-price"><b>${TL(l.price)}</b>${cheaper ? `<s>${TL(e.price)}</s>` : ''}</div>
-      ${l.mine ? '<span class="status lst">İlanda</span>' : `<button class="btn accent sm" data-act="buy" data-id="${e.id}" data-l="${l.id}">Al</button>`}</div>`;
+      ${l.mine ? `<span class="status lst">${t('tk.listed')}</span>` : `<button class="btn accent sm" data-act="buy" data-id="${e.id}" data-l="${l.id}">${t('tk.buy')}</button>`}</div>`;
   }).join('');
   return `${off}
-    <div class="sec" style="margin:18px 0 10px"><h2 style="font-size:16px">Devredilen biletler</h2><span>${ls.length}</span></div>
-    ${rows || '<div class="empty" style="padding:20px"><b>Şu an devredilen bilet yok</b>Resmî satıştan alabilirsin.</div>'}
-    <div class="note">${ic('shield', 16)}<span>Gidemeyenlerin biletleri Kultour'da ikinci el olarak satılır. Her bilet organizatör sistemiyle doğrulanır; sahte bilet riski yoktur.</span></div>`;
+    <div class="sec" style="margin:18px 0 10px"><h2 style="font-size:16px">${t('tk.resaleH')}</h2><span>${ls.length}</span></div>
+    ${rows || `<div class="empty" style="padding:20px"><b>${t('tk.noResaleB')}</b>${t('tk.noResaleT')}</div>`}
+    <div class="note">${ic('shield', 16)}<span>${t('tk.note')}</span></div>`;
 }
 
 /* ---- Şehir rehberi ---- */
-VIEWS.guide = (t) => {
-  const c = cityById(t.id);
+VIEWS.guide = (tt) => {
+  const c = cityById(tt.id);
   const ps = PLACES.filter((p) => p.city === c.id);
   const evs = eventsIn(c.id).slice(0, 4);
   const route = ps.slice(0, 4);
   const gm = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(route[route.length - 1].name + ', ' + c.name)}&waypoints=${route.slice(0, -1).map((p) => encodeURIComponent(p.name + ', ' + c.name)).join('%7C')}&travelmode=walking`;
   return `<div class="scroll nopad">
-    <div class="float-bar"><button class="fab" data-act="back">${ic('chevL', 20, 2.2)}</button></div>
+    <div class="float-bar"><button class="fab" data-act="back" aria-label="${t('back')}">${ic('chevL', 20, 2.2)}</button></div>
     <div class="poster guide-hero" style="--g1:${c.g[0]};--g2:${c.g[1]}"><span class="poster-emoji">${c.emoji}</span></div>
     <div class="ev-sheet" style="margin-top:-30px">
-      <div class="ev-tags"><span class="src org">Şehir rehberi</span></div>
-      <h1>${c.name}'de ilk kez misin?</h1>
-      <p style="color:var(--ink2);font-size:14px;line-height:1.5;margin:8px 0 16px">${esc(c.blurb)} Etkinliğe gitmeden önce ya da sonra bu duraklara uğrayabilirsin.</p>
-      <div class="sec" style="margin:0 0 10px"><h2 style="font-size:16px">Mutlaka gör</h2><span>${ps.length} yer</span></div>
-      ${ps.map((p) => `<a class="place" href="${gmapsPlace(p, c)}" target="_blank" rel="noopener"><div class="pe">${p.emoji}</div><div class="pb"><b>${esc(p.name)}</b><small>${esc(p.desc)}</small><div class="pd">~${p.dur} dk</div></div><span class="go">${ic('external', 16, 2)}</span></a>`).join('')}
-      <a class="btn primary block" style="margin:8px 0 18px" href="${gm}" target="_blank" rel="noopener">${ic('map', 18)} İlk 4 durak için yürüyüş rotası</a>
-      ${evs.length ? `<div class="sec" style="margin:0 0 10px"><h2 style="font-size:16px">Yaklaşan etkinlikler</h2></div><div class="list" style="padding:0">${evs.map(rowEv).join('')}</div>` : ''}
+      <div class="ev-tags"><span class="src org">${t('guide.tag')}</span></div>
+      <h1>${esc(firstTime(c))}</h1>
+      <p style="color:var(--ink2);font-size:14px;line-height:1.5;margin:8px 0 16px">${esc(t('guide.p', { blurb: cityBlurb(c) }))}</p>
+      <div class="sec" style="margin:0 0 10px"><h2 style="font-size:16px">${t('guide.mustSee')}</h2><span>${t('guide.nPlaces', { n: ps.length })}</span></div>
+      ${ps.map((p) => `<a class="place" href="${gmapsPlace(p, c)}" target="_blank" rel="noopener"><div class="pe">${p.emoji}</div><div class="pb"><b>${esc(plName(p))}</b><small>${esc(plDesc(p))}</small><div class="pd">~${t('min', { m: p.dur })}</div></div><span class="go">${ic('external', 16, 2)}</span></a>`).join('')}
+      <a class="btn primary block" style="margin:8px 0 18px" href="${gm}" target="_blank" rel="noopener">${ic('map', 18)} ${t('guide.walk')}</a>
+      ${evs.length ? `<div class="sec" style="margin:0 0 10px"><h2 style="font-size:16px">${t('guide.upcoming')}</h2></div><div class="list" style="padding:0">${evs.map(rowEv).join('')}</div>` : ''}
     </div>
   </div>`;
 };
 
 /* ---- Profil ---- */
-function tkCard(t) {
-  const e = evById(t.eventId);
+function tkCard(tk) {
+  const e = evById(tk.eventId);
   let chip = '', actions = '';
-  if (t.status === 'active') {
-    chip = `<span class="status act">${ic('clock', 12, 2.2)} ${e.start > Date.now() ? 'Etkinliğe ' + countdown(e.start - Date.now()) : 'Etkinlik başladı'}</span>`;
-    actions = `<button class="btn ghost sm" data-act="ticket" data-id="${t.id}">Detay</button><button class="btn accent sm" data-act="sheet" data-sheet="sell" data-id="${t.id}">Bileti sat</button>`;
-  } else if (t.status === 'listed') {
-    chip = `<span class="status lst">${ic('swap', 12, 2.2)} İlanda · ${TL(t.listPrice)}</span>`;
-    actions = `<button class="btn ghost sm" data-act="ticket" data-id="${t.id}">Detay</button><button class="btn soft sm" data-act="unlist" data-id="${t.id}">İlanı kaldır</button>`;
-  } else if (t.status === 'sold') {
-    chip = `<span class="status sld">${ic('check', 12, 2.6)} Satıldı · ${TL(t.soldFor)} nakit</span>`;
-    actions = `<button class="btn ghost sm" data-act="ticket" data-id="${t.id}">Detay</button>`;
+  const detail = `<button class="btn ghost sm" data-act="ticket" data-id="${tk.id}">${t('prof.detail')}</button>`;
+  if (tk.status === 'active') {
+    chip = `<span class="status act">${ic('clock', 12, 2.2)} ${e.start > Date.now() ? t('prof.toEvent', { cd: countdown(e.start - Date.now()) }) : t('prof.started')}</span>`;
+    actions = `${detail}<button class="btn accent sm" data-act="sheet" data-sheet="sell" data-id="${tk.id}">${t('cta.sell')}</button>`;
+  } else if (tk.status === 'listed') {
+    chip = `<span class="status lst">${ic('swap', 12, 2.2)} ${t('prof.listedAt', { p: TL(tk.listPrice) })}</span>`;
+    actions = `${detail}<button class="btn soft sm" data-act="unlist" data-id="${tk.id}">${t('prof.unlist')}</button>`;
+  } else if (tk.status === 'sold') {
+    chip = `<span class="status sld">${ic('check', 12, 2.6)} ${t('prof.soldFor', { p: TL(tk.soldFor) })}</span>`;
+    actions = detail;
   } else {
-    chip = '<span class="status usd">Kullanıldı</span>';
-    actions = `<button class="btn ghost sm" data-act="ticket" data-id="${t.id}">Detay</button>`;
+    chip = `<span class="status usd">${t('prof.used')}</span>`;
+    actions = detail;
   }
-  return `<div class="tk"><div class="tk-top">${poster(e)}<div class="tk-body"><b>${esc(e.title)}</b><small>${dayLabel(e.start)} · ${fmtTime(e.start)} · ${esc(e.venue)}</small><small>${esc(t.seat)} · ${esc(t.gate)}</small>${chip}</div></div><div class="tk-actions">${actions}</div></div>`;
+  return `<div class="tk"><div class="tk-top">${poster(e)}<div class="tk-body"><b>${esc(evTitle(e))}</b><small>${dayLabel(e.start)} · ${fmtTime(e.start)} · ${esc(e.venue)}</small><small>${esc(seatLabel(tk.seat))} · ${esc(seatLabel(tk.gate))}</small>${chip}</div></div><div class="tk-actions">${actions}</div></div>`;
 }
 VIEWS.profile = () => {
   const tk = state.tickets;
   const groups = {
-    up: tk.filter((t) => t.status === 'active'),
-    on: tk.filter((t) => t.status === 'listed'),
-    past: tk.filter((t) => t.status === 'sold' || t.status === 'used'),
+    up: tk.filter((x) => x.status === 'active'),
+    on: tk.filter((x) => x.status === 'listed'),
+    past: tk.filter((x) => x.status === 'sold' || x.status === 'used'),
   };
   const list = groups[P.seg];
-  const emptyMsg = { up: ['🎟️', 'Yaklaşan biletin yok', 'Etkinliklere göz atıp bilet alabilirsin.'], on: ['🔁', 'Satışta biletin yok', 'Gidemediğin bir bileti buradan satışa çıkarabilirsin.'], past: ['🗂️', 'Geçmiş bilet yok', 'Kullanılan ve satılan biletlerin burada görünür.'] }[P.seg];
+  const emptyMsg = { up: ['🎟️', ...t('prof.emptyUp')], on: ['🔁', ...t('prof.emptyOn')], past: ['🗂️', ...t('prof.emptyPast')] }[P.seg];
   const city = cityById(state.city);
+  const lang = LANGS.find((l) => l.id === LANG);
   return `<div class="scroll">
-    <div class="prof-head"><div class="av">DK</div><div><b>Deniz Kaya</b><small>${city.name} · ${state.userEvents.length} etkinlik ekledi</small></div></div>
+    <div class="prof-head"><div class="av">DK</div><div><b>Deniz Kaya</b><small>${t('prof.added', { city: city.name, n: state.userEvents.length })}</small></div></div>
     <div class="wallet">
-      <div class="wcard cash"><small>${ic('wallet', 15, 2)} Nakit bakiye</small><b>${TL(state.cash)}</b><em>Bilet satışlarından; IBAN'a çekilebilir</em><button data-act="withdraw">Hesabıma aktar</button></div>
-      <div class="wcard jeton"><small>${ic('coin', 15, 2)} Jeton</small><b>${state.jeton}</b><em>= ${TL(state.jeton)} uygulama içi harcama</em><button data-act="sheet" data-sheet="add">+ Jeton kazan</button></div>
+      <div class="wcard cash"><small>${ic('wallet', 15, 2)} ${t('prof.cash')}</small><b>${TL(state.cash)}</b><em>${t('prof.cashNote')}</em><button data-act="withdraw">${t('prof.withdraw')}</button></div>
+      <div class="wcard jeton"><small>${ic('coin', 15, 2)} ${t('prof.jeton')}</small><b>${state.jeton}</b><em>${t('prof.jetonNote', { p: TL(state.jeton) })}</em><button data-act="sheet" data-sheet="add">${t('prof.earn')}</button></div>
     </div>
-    <div class="sec" id="tk-anchor"><h2>Biletlerim</h2><span>${tk.filter((t) => t.status === 'active' || t.status === 'listed').length} aktif</span></div>
+    <div class="sec" id="tk-anchor"><h2>${t('prof.myTickets')}</h2><span>${t('prof.active', { n: tk.filter((x) => x.status === 'active' || x.status === 'listed').length })}</span></div>
     <div style="padding:0 18px"><div class="seg">
-      <button class="${P.seg === 'up' ? 'on' : ''}" data-act="seg" data-id="up">Yaklaşan ${groups.up.length}</button>
-      <button class="${P.seg === 'on' ? 'on' : ''}" data-act="seg" data-id="on">Satışta ${groups.on.length}</button>
-      <button class="${P.seg === 'past' ? 'on' : ''}" data-act="seg" data-id="past">Geçmiş ${groups.past.length}</button>
+      <button class="${P.seg === 'up' ? 'on' : ''}" data-act="seg" data-id="up">${t('prof.segUp')} ${groups.up.length}</button>
+      <button class="${P.seg === 'on' ? 'on' : ''}" data-act="seg" data-id="on">${t('prof.segOn')} ${groups.on.length}</button>
+      <button class="${P.seg === 'past' ? 'on' : ''}" data-act="seg" data-id="past">${t('prof.segPast')} ${groups.past.length}</button>
     </div>
     ${list.length ? list.map(tkCard).join('') : `<div class="empty"><div class="em">${emptyMsg[0]}</div><b>${emptyMsg[1]}</b>${emptyMsg[2]}</div>`}</div>
-    <div class="sec"><h2>Hesap</h2></div>
+    <div class="sec"><h2>${t('prof.account')}</h2></div>
     <div class="menu">
-      <button data-act="sheet" data-sheet="add"><span class="mi-ic">${ic('plus', 18, 2.2)}</span>Etkinlik ekle<span class="chev">${ic('chevR', 18)}</span></button>
-      <button data-act="sheet" data-sheet="city"><span class="mi-ic">${ic('pin', 18)}</span>Şehrim<small>${city.name}</small></button>
-      <button data-act="bell"><span class="mi-ic">${ic('bell', 18)}</span>Bildirimler<span class="chev">${ic('chevR', 18)}</span></button>
-      <button data-act="reset-app"><span class="mi-ic">${ic('swap', 18)}</span>Demo verisini sıfırla<span class="chev">${ic('chevR', 18)}</span></button>
+      <button data-act="sheet" data-sheet="add"><span class="mi-ic">${ic('plus', 18, 2.2)}</span>${t('prof.addEvent')}<span class="chev">${ic('chevR', 18)}</span></button>
+      <button data-act="sheet" data-sheet="city"><span class="mi-ic">${ic('pin', 18)}</span>${t('prof.myCity')}<small>${city.name}</small></button>
+      <button data-act="sheet" data-sheet="lang"><span class="mi-ic">🌐</span>${t('prof.lang')}<small>${lang.flag} ${lang.name}</small></button>
+      <button data-act="bell"><span class="mi-ic">${ic('bell', 18)}</span>${t('prof.notifs')}<span class="chev">${ic('chevR', 18)}</span></button>
+      <button data-act="reset-app"><span class="mi-ic">${ic('swap', 18)}</span>${t('prof.reset')}<span class="chev">${ic('chevR', 18)}</span></button>
     </div>
   </div>`;
 };
 
 /* ---- Bilet detayı ---- */
-VIEWS.ticket = (t) => {
-  const tk = ticket(t.id);
-  if (!tk) return '<div class="scroll"><div class="empty">Bilet bulunamadı.</div></div>';
+VIEWS.ticket = (tt) => {
+  const tk = ticket(tt.id);
+  if (!tk) return `<div class="scroll"><div class="empty">${t('tkd.notFound')}</div></div>`;
   const e = evById(tk.eventId);
   const live = tk.status === 'active' || tk.status === 'listed';
   const ms = e.start - Date.now();
   let below = '';
   if (tk.status === 'active') {
-    below = `${ms > 0 ? `<div class="countdown">${ic('clock', 20)}<span>Etkinliğe <b>${countdown(ms)}</b> kaldı. Gidemeyeceksen biletin boşa gitmesin, şimdi sat.</span></div>` : ''}
-      <button class="btn accent block" data-act="sheet" data-sheet="sell" data-id="${tk.id}">${ic('swap', 18)} Bileti sat</button>
-      <div class="btn-row" style="margin:0"><button class="btn ghost" data-act="event-open" data-id="${e.id}" data-tab="explore">${ic('map', 18)} Çevreni keşfet</button><button class="btn ghost" data-act="sheet" data-sheet="transport" data-id="${e.id}">${ic('nav', 18)} Yol tarifi</button></div>`;
+    below = `${ms > 0 ? `<div class="countdown">${ic('clock', 20)}<span>${t('tkd.countdown', { cd: countdown(ms) })}</span></div>` : ''}
+      <button class="btn accent block" data-act="sheet" data-sheet="sell" data-id="${tk.id}">${ic('swap', 18)} ${t('cta.sell')}</button>
+      <div class="btn-row" style="margin:0"><button class="btn ghost" data-act="event-open" data-id="${e.id}" data-tab="explore">${ic('map', 18)} ${t('tkd.explore')}</button><button class="btn ghost" data-act="sheet" data-sheet="transport" data-id="${e.id}">${ic('nav', 18)} ${t('tkd.directions')}</button></div>`;
   } else if (tk.status === 'listed') {
-    below = `<div class="note warn">${ic('swap', 16)}<span>Biletin <b>${TL(tk.listPrice)}</b> fiyatla ilanda. Alıcı bulununca <b>${TL(netOf(tk.listPrice))}</b> nakit olarak bakiyene geçer.</span></div>
-      <button class="btn soft block" data-act="unlist" data-id="${tk.id}">İlanı kaldır</button>`;
+    below = `<div class="note warn">${ic('swap', 16)}<span>${t('tkd.listed', { p: TL(tk.listPrice), n: TL(netOf(tk.listPrice)) })}</span></div>
+      <button class="btn soft block" data-act="unlist" data-id="${tk.id}">${t('prof.unlist')}</button>`;
   } else if (tk.status === 'sold') {
-    below = `<div class="note ok">${ic('check', 16, 2.4)}<span>${tk.soldVia === 'guaranteed' ? "Kultour biletini garantili aldı" : 'Biletin bir alıcıya devredildi'}. <b>${TL(tk.soldFor)}</b> nakit bakiyene eklendi.</span></div>`;
+    below = `<div class="note ok">${ic('check', 16, 2.4)}<span>${tk.soldVia === 'guaranteed' ? t('tkd.soldG') : t('tkd.soldM')}. ${t('tkd.added', { p: TL(tk.soldFor) })}</span></div>`;
   } else {
-    below = `<div class="note">${ic('info', 16)}<span>Bu etkinlik tamamlandı.</span></div>`;
+    below = `<div class="note">${ic('info', 16)}<span>${t('tkd.done')}</span></div>`;
   }
   return `<div class="scroll nopad">
-    <div class="float-bar"><button class="fab" data-act="back">${ic('chevL', 20, 2.2)}</button></div>
+    <div class="float-bar"><button class="fab" data-act="back" aria-label="${t('back')}">${ic('chevL', 20, 2.2)}</button></div>
     ${poster(e, 'tk-hero')}
     <div class="tk-card">
-      <div class="head"><h1>${esc(e.title)}</h1><p>${ic('pin', 15)}${esc(e.venue)}</p></div>
+      <div class="head"><h1>${esc(evTitle(e))}</h1><p>${ic('pin', 15)}${esc(e.venue)}</p></div>
       <div class="perf"></div>
-      <div class="qr ${live ? '' : 'dead'}">${qrSvg(tk.id + e.id)}${live ? '' : `<span class="dead-lbl">${tk.status === 'sold' ? 'Devredildi' : 'Kullanıldı'}</span>`}</div>
+      <div class="qr ${live ? '' : 'dead'}">${qrSvg(tk.id + e.id)}${live ? '' : `<span class="dead-lbl">${tk.status === 'sold' ? t('tkd.transferred') : t('prof.used')}</span>`}</div>
       <div class="qr-id">KLT-${hash(tk.id + e.id).toString(36).toUpperCase().slice(0, 8)}</div>
       <div class="perf"></div>
       <div class="tk-grid">
-        <div><small>Tarih</small><b>${dayLabel(e.start)}</b></div><div><small>Saat</small><b>${fmtTime(e.start)}</b></div>
-        <div><small>Koltuk / Yer</small><b>${esc(tk.seat)}</b></div><div><small>Giriş</small><b>${esc(tk.gate)}</b></div>
+        <div><small>${t('tkd.date')}</small><b>${dayLabel(e.start)}</b></div><div><small>${t('tkd.time')}</small><b>${fmtTime(e.start)}</b></div>
+        <div><small>${t('tkd.seat')}</small><b>${esc(seatLabel(tk.seat))}</b></div><div><small>${t('tkd.gate')}</small><b>${esc(seatLabel(tk.gate))}</b></div>
       </div>
     </div>
     <div class="tk-below">${below}</div>
@@ -618,26 +644,29 @@ VIEWS.ticket = (t) => {
 /* ============================== Alt sayfalar ============================== */
 const SHEETS = {};
 
-SHEETS.city = () => `<h2>Şehrini seç</h2><p class="lead">Etkinlikler ve rotalar seçtiğin şehre göre hazırlanır.</p>
-  <button class="btn soft block" data-act="use-location" style="margin-bottom:6px">${ic('pin', 18, 2)} Konumumu kullan</button>
-  ${CITIES.map((c) => `<button class="cityrow" data-act="set-city" data-id="${c.id}"><span class="ce">${c.emoji}</span><div><b>${c.name}</b><small>${eventsIn(c.id).length} etkinlik</small></div>${state.city === c.id ? `<span class="ck">${ic('check', 22, 2.6)}</span>` : ''}</button>`).join('')}`;
+SHEETS.city = () => `<h2>${t('city.h')}</h2><p class="lead">${t('city.lead')}</p>
+  <button class="btn soft block" data-act="use-location" style="margin-bottom:6px">${ic('pin', 18, 2)} ${t('city.loc')}</button>
+  ${CITIES.map((c) => `<button class="cityrow" data-act="set-city" data-id="${c.id}"><span class="ce">${c.emoji}</span><div><b>${c.name}</b><small>${t('nEvents', { n: eventsIn(c.id).length })}</small></div>${state.city === c.id ? `<span class="ck">${ic('check', 22, 2.6)}</span>` : ''}</button>`).join('')}`;
+
+SHEETS.lang = () => `<h2>${t('lang.h')}</h2><p class="lead">${t('lang.lead')}</p>
+  ${LANGS.map((l) => `<button class="cityrow" data-act="set-lang" data-id="${l.id}"><span class="ce">${l.flag}</span><div><b>${l.name}</b><small>${l.id.toUpperCase()}</small></div>${LANG === l.id ? `<span class="ck">${ic('check', 22, 2.6)}</span>` : ''}</button>`).join('')}`;
 
 SHEETS.add = () => {
   const days = Array.from({ length: 14 }, (_, i) => addDays(startOfDay(new Date()), i));
-  return `<h2>Etkinlik ekle</h2><p class="lead">Duyduğun bir etkinliği topluluğa ekle. Onaylanınca <b>+${JETON_PER_EVENT} jeton</b> kazanırsın.</p>
-    <div class="reward">${ic('coin', 20, 2)}<span>Jeton uygulama içinde harcanır (1 jeton = ₺1). Bilet satışından kazandığın para ise nakit gelir.</span></div>
-    <div class="field" id="fg-title"><label>Etkinlik adı</label><input id="f-title" placeholder="Örn. Sokak Festivali" autocomplete="off"></div>
-    <div class="field"><label>Kategori</label><div class="chips" id="f-cats">${CATS.map((c) => `<button class="chip ${SH.cat === c.id ? 'on' : ''}" data-act="pick-cat" data-id="${c.id}">${c.emoji} ${c.name}</button>`).join('')}</div></div>
+  return `<h2>${t('add.h')}</h2><p class="lead">${t('add.lead', { n: JETON_PER_EVENT })}</p>
+    <div class="reward">${ic('coin', 20, 2)}<span>${t('add.reward')}</span></div>
+    <div class="field" id="fg-title"><label>${t('add.title')}</label><input id="f-title" placeholder="${esc(t('add.titlePh'))}" autocomplete="off"></div>
+    <div class="field"><label>${t('add.cat')}</label><div class="chips" id="f-cats">${CATS.map((c) => `<button class="chip ${SH.cat === c.id ? 'on' : ''}" data-act="pick-cat" data-id="${c.id}">${c.emoji} ${catName(c)}</button>`).join('')}</div></div>
     <div class="two">
-      <div class="field"><label>Şehir</label><select id="f-city">${CITIES.map((c) => `<option value="${c.id}" ${c.id === state.city ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div>
-      <div class="field"><label>Tarih</label><select id="f-day">${days.map((d, i) => `<option value="${i}">${dayLabel(d)}</option>`).join('')}</select></div>
+      <div class="field"><label>${t('add.city')}</label><select id="f-city">${CITIES.map((c) => `<option value="${c.id}" ${c.id === state.city ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div>
+      <div class="field"><label>${t('add.date')}</label><select id="f-day">${days.map((d, i) => `<option value="${i}">${dayLabel(d)}</option>`).join('')}</select></div>
     </div>
     <div class="two">
-      <div class="field"><label>Saat</label><input id="f-time" type="time" value="19:00"></div>
-      <div class="field"><label>Fiyat (₺)</label><input id="f-price" type="number" min="0" inputmode="numeric" placeholder="Ücretsizse 0"></div>
+      <div class="field"><label>${t('add.time')}</label><input id="f-time" type="time" value="19:00"></div>
+      <div class="field"><label>${t('add.price')}</label><input id="f-price" type="number" min="0" inputmode="numeric" placeholder="${esc(t('add.pricePh'))}"></div>
     </div>
-    <div class="field" id="fg-venue"><label>Mekân</label><input id="f-venue" placeholder="Örn. Kent Meydanı" autocomplete="off"></div>
-    <button class="btn primary block" data-act="add-confirm">Ekle ve +${JETON_PER_EVENT} jeton kazan</button>`;
+    <div class="field" id="fg-venue"><label>${t('add.venue')}</label><input id="f-venue" placeholder="${esc(t('add.venuePh'))}" autocomplete="off"></div>
+    <button class="btn primary block" data-act="add-confirm">${t('add.btn', { n: JETON_PER_EVENT })}</button>`;
 };
 
 SHEETS.sell = () => {
@@ -647,38 +676,38 @@ SHEETS.sell = () => {
   const guar = guaranteed(F);
   const net = netOf(SH.price);
   const list = SH.opt === 'list';
-  return `<h2>Bileti sat</h2><p class="lead">${esc(e.title)} · ${dayLabel(e.start)} ${fmtTime(e.start)}<br>Bilet bedeli ${TL(F)}</p>
+  return `<h2>${t('sell.h')}</h2><p class="lead">${esc(evTitle(e))} · ${dayLabel(e.start)} ${fmtTime(e.start)}<br>${t('sell.face', { p: TL(F) })}</p>
     <div class="opt ${list ? 'sel' : ''}" data-act="sell-opt" data-opt="list" role="button">
-      <div class="opt-h"><span class="rd">${list ? ic('check', 14, 3.2) : ''}</span><b>İlan ver, alıcı bul</b><span class="tagr">En yüksek kazanç</span></div>
-      <p>Biletin Kultour'da ilana çıkar, etkinliği arayan biri satın alır.</p>
+      <div class="opt-h"><span class="rd">${list ? ic('check', 14, 3.2) : ''}</span><b>${t('sell.listB')}</b><span class="tagr">${t('sell.listTag')}</span></div>
+      <p>${t('sell.listP')}</p>
       ${list ? `<div class="opt-body">
-        <div class="calc" style="display:flex;justify-content:space-between;font-weight:700;color:var(--ink)"><span>Satış fiyatı</span><span id="sp">${TL(SH.price)}</span></div>
+        <div class="calc" style="display:flex;justify-content:space-between;font-weight:700;color:var(--ink)"><span>${t('sell.price')}</span><span id="sp">${TL(SH.price)}</span></div>
         <input class="range" id="priceRange" type="range" min="${min}" max="${F}" step="${step}" value="${SH.price}">
-        <div class="calc"><div><span>Kultour komisyonu (%${COMMISSION * 100})</span><span id="sc">−${TL(SH.price - net)}</span></div><div class="t"><span>Sana kalan</span><span id="sn">${TL(net)}</span></div></div></div>` : ''}
+        <div class="calc"><div><span>${t('sell.comm', { n: COMMISSION * 100 })}</span><span id="sc">−${TL(SH.price - net)}</span></div><div class="t"><span>${t('sell.net')}</span><span id="sn">${TL(net)}</span></div></div></div>` : ''}
     </div>
     <div class="opt ${!list ? 'sel' : ''}" data-act="sell-opt" data-opt="now" role="button">
-      <div class="opt-h"><span class="rd">${!list ? ic('check', 14, 3.2) : ''}</span><b>Kultour'a hemen sat</b><span class="tagr o">Garantili</span></div>
-      <p>Alıcı beklemeden Kultour biletini satın alır. Etkinliğe 2 saat kalana kadar açıktır.</p>
+      <div class="opt-h"><span class="rd">${!list ? ic('check', 14, 3.2) : ''}</span><b>${t('sell.nowB')}</b><span class="tagr o">${t('sell.nowTag')}</span></div>
+      <p>${t('sell.nowP')}</p>
       ${!list ? `<div class="opt-big">${TL(guar)}</div>` : ''}
     </div>
-    <div class="note ok" style="margin:2px 0 14px">${ic('wallet', 16, 2)}<span>Satıştan kazandığın para jeton değil, <b>nakit</b> olarak bakiyene geçer.</span></div>
-    <button class="btn ${list ? 'primary' : 'accent'} block" data-act="sell-confirm" id="sellBtn">${list ? `İlana çıkar · sana ${TL(net)} kalır` : `Kultour'a sat · ${TL(guar)} nakit`}</button>`;
+    <div class="note ok" style="margin:2px 0 14px">${ic('wallet', 16, 2)}<span>${t('sell.cashNote')}</span></div>
+    <button class="btn ${list ? 'primary' : 'accent'} block" data-act="sell-confirm" id="sellBtn">${list ? t('sell.listBtn', { p: TL(net) }) : t('sell.nowBtn', { p: TL(guar) })}</button>`;
 };
 
 SHEETS.buy = () => {
   const e = evById(SH.id);
   const L = SH.l ? state.listings.find((x) => x.id === SH.l) : null;
   if (SH.done) {
-    return `<div class="success"><div class="big">🎉</div><h2>Biletin hazır</h2><p class="lead">${esc(e.title)} biletin Biletlerim'e eklendi.</p>
-      <button class="btn primary block" data-act="go-ticket" data-id="${SH.done}">Biletimi göster</button></div>`;
+    return `<div class="success"><div class="big">🎉</div><h2>${t('buy.readyH')}</h2><p class="lead">${esc(t('buy.readyP', { t: evTitle(e) }))}</p>
+      <button class="btn primary block" data-act="go-ticket" data-id="${SH.done}">${t('buy.show')}</button></div>`;
   }
   const price = L ? L.price : e.price;
   const useJ = SH.jeton ? Math.min(state.jeton, price) : 0;
-  return `<h2>${L ? 'Devredilen bileti al' : 'Bilet al'}</h2><p class="lead">${esc(e.title)} · ${dayLabel(e.start)} ${fmtTime(e.start)}${L ? `<br>Satıcı: ${esc(L.seller)} · Kultour doğrulamalı` : ''}</p>
-    <div class="calc" style="font-size:14px"><div><span>Bilet</span><span>${TL(price)}</span></div>${useJ ? `<div><span>Jeton kullanımı</span><span style="color:var(--ok)">−${TL(useJ)}</span></div>` : ''}<div class="t"><span>Ödenecek</span><span>${TL(price - useJ)}</span></div></div>
-    ${state.jeton > 0 ? `<button class="pay" style="width:100%;text-align:left" data-act="toggle-jeton"><span style="font-size:22px">🪙</span><span style="flex:1"><b>Jeton kullan</b><br><small style="color:var(--ink2)">${state.jeton} jeton bakiyen var</small></span><span class="toggle ${SH.jeton ? 'on' : ''}"></span></button>` : ''}
-    <div class="pay"><span style="font-size:22px">💳</span><span><b>•••• 4242</b><br><small style="color:var(--ink2)">Kayıtlı kart</small></span></div>
-    <button class="btn primary block" data-act="buy-confirm">${price - useJ > 0 ? `${TL(price - useJ)} öde ve bileti al` : 'Bileti al'}</button>`;
+  return `<h2>${L ? t('buy.resaleH') : t('buy.h')}</h2><p class="lead">${esc(evTitle(e))} · ${dayLabel(e.start)} ${fmtTime(e.start)}${L ? `<br>${esc(t('buy.seller', { s: L.seller }))}` : ''}</p>
+    <div class="calc" style="font-size:14px"><div><span>${t('buy.ticket')}</span><span>${TL(price)}</span></div>${useJ ? `<div><span>${t('buy.jetonUse')}</span><span style="color:var(--ok)">−${TL(useJ)}</span></div>` : ''}<div class="t"><span>${t('buy.toPay')}</span><span>${TL(price - useJ)}</span></div></div>
+    ${state.jeton > 0 ? `<button class="pay" style="width:100%;text-align:left" data-act="toggle-jeton"><span style="font-size:22px">🪙</span><span style="flex:1"><b>${t('buy.useJ')}</b><br><small style="color:var(--ink2)">${t('buy.balJ', { n: state.jeton })}</small></span><span class="toggle ${SH.jeton ? 'on' : ''}"></span></button>` : ''}
+    <div class="pay"><span style="font-size:22px">💳</span><span><b>•••• 4242</b><br><small style="color:var(--ink2)">${t('buy.card')}</small></span></div>
+    <button class="btn primary block" data-act="buy-confirm">${price - useJ > 0 ? t('buy.pay', { p: TL(price - useJ) }) : t('buy.get')}</button>`;
 };
 
 SHEETS.transport = () => {
@@ -686,12 +715,12 @@ SHEETS.transport = () => {
   const g = (mode) => `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=${mode}`;
   const y = `https://yandex.com.tr/maps/?rtext=~${e.coord[0]},${e.coord[1]}&rtt=auto`;
   const row = (href, emo, title, sub) => `<a class="link-btn" href="${href}" target="_blank" rel="noopener"><span class="le">${emo}</span><div><b>${title}</b><small>${sub}</small></div>${ic('external', 18)}</a>`;
-  return `<h2>Ulaşım seç</h2><p class="lead">${esc(e.venue)} için rotayı tercih ettiğin uygulamada aç.</p>
-    ${row(y, '🚕', 'Yandex Go · taksi', 'Varış noktası hazır olarak açılır')}
-    ${row(g('driving'), '🗺️', 'Google Maps · araç', 'Anlık trafikle en hızlı yol')}
-    ${row(g('transit'), '🚌', 'Google Maps · toplu taşıma', 'Otobüs ve tramvay saatleriyle')}
-    ${row(g('walking'), '🚶', 'Google Maps · yürüyüş', 'Yakınsa en keyifli seçenek')}
-    <div class="note">${ic('info', 16)}<span>Mobil uygulamada bu seçimler Yandex Go ve Google Maps'e varış noktasıyla birlikte devredilir.</span></div>`;
+  return `<h2>${t('tr.h')}</h2><p class="lead">${esc(t('tr.lead', { v: e.venue }))}</p>
+    ${row(y, '🚕', t('tr.yandex'), t('tr.yandexS'))}
+    ${row(g('driving'), '🗺️', t('tr.car'), t('tr.carS'))}
+    ${row(g('transit'), '🚌', t('tr.transit'), t('tr.transitS'))}
+    ${row(g('walking'), '🚶', t('tr.walk'), t('tr.walkS'))}
+    <div class="note">${ic('info', 16)}<span>${t('tr.note')}</span></div>`;
 };
 
 function sheetHtml() { return SHEETS[SH.type](); }
@@ -732,25 +761,25 @@ const ROOTS = ['home', 'search', 'profile'];
 let lastKey = '';
 function renderTabbar(active) {
   const tb = (id, icon, label) => `<button class="tab ${active === id ? 'on' : ''}" data-act="tab" data-tab="${id}">${ic(icon, 24, active === id ? 2.1 : 1.8)}<span>${label}</span></button>`;
-  $('#tabbar').innerHTML = tb('home', 'home', 'Ana Sayfa') +
-    `<button class="tab mid ${active === 'search' ? 'on' : ''}" data-act="tab" data-tab="search"><span class="orb">${ic('search', 24, 2.2)}</span><span>Ara</span></button>` +
-    tb('profile', 'user', 'Profil');
+  $('#tabbar').innerHTML = tb('home', 'home', t('tab.home')) +
+    `<button class="tab mid ${active === 'search' ? 'on' : ''}" data-act="tab" data-tab="search"><span class="orb">${ic('search', 24, 2.2)}</span><span>${t('tab.search')}</span></button>` +
+    tb('profile', 'user', t('tab.profile'));
 }
 function render(o = {}) {
-  const t = cur();
-  const key = t.screen + (t.id || '');
+  const top = cur();
+  const key = top.screen + (top.id || '');
   const old = $('#view .scroll');
   const prev = old ? old.scrollTop : 0;
   const el = document.createElement('div');
   el.className = 'screen' + (o.anim ? ' anim-' + o.anim : '');
-  el.innerHTML = VIEWS[t.screen](t);
+  el.innerHTML = VIEWS[top.screen](top);
   $('#view').replaceChildren(el);
   const sc = $('.scroll', el);
   if (sc && key === lastKey && !o.reset) sc.scrollTop = prev;
   lastKey = key;
-  const isRoot = ROOTS.includes(t.screen);
+  const isRoot = ROOTS.includes(top.screen);
   $('#tabbar').classList.toggle('hidden', !isRoot);
-  if (isRoot) renderTabbar(t.screen);
+  if (isRoot) renderTabbar(top.screen);
   const hasPoster = !isRoot; // posterle başlayan ekranlarda durum çubuğu önce beyaz
   const phone = $('#phone');
   const sync = () => {
@@ -768,17 +797,17 @@ function armSale(id, delay = 7000) {
   saleTimers[id] = setTimeout(() => completeMarketSale(id), delay);
 }
 function completeMarketSale(id) {
-  const t = ticket(id);
-  if (!t || t.status !== 'listed') return;
-  const net = netOf(t.listPrice);
-  t.status = 'sold'; t.soldVia = 'market'; t.soldFor = net;
+  const tk = ticket(id);
+  if (!tk || tk.status !== 'listed') return;
+  const net = netOf(tk.listPrice);
+  tk.status = 'sold'; tk.soldVia = 'market'; tk.soldFor = net;
   state.cash += net;
   state.listings = state.listings.filter((l) => l.ticketId !== id);
   save();
-  notify('Biletin satıldı 🎉', `${evById(t.eventId).title}: ${TL(net)} nakit bakiyene eklendi.`, '💸');
+  notify(t('n.soldH'), t('n.soldMarket', { t: evTitle(evById(tk.eventId)), p: TL(net) }), '💸');
   render();
 }
-state.tickets.filter((t) => t.status === 'listed').forEach((t) => armSale(t.id, 4000));
+state.tickets.filter((x) => x.status === 'listed').forEach((x) => armSale(x.id, 4000));
 
 /* ============================== Etkileşim ============================== */
 function go(screen, params = {}, anim = 'push') {
@@ -786,9 +815,10 @@ function go(screen, params = {}, anim = 'push') {
   render({ anim, reset: true });
 }
 function addTicketFor(e, via, paid) {
-  const t = { id: 't' + Date.now().toString(36) + rand(99), eventId: e.id, seat: e.price === 0 ? 'Serbest giriş' : e.cat === 'workshop' ? `Masa ${1 + rand(8)}` : `${String.fromCharCode(65 + rand(8))}-${1 + rand(20)}`, gate: `Kapı ${1 + rand(3)}`, face: e.price || 0, paid, via, status: 'active' };
-  state.tickets.unshift(t);
-  return t;
+  // Koltuk ve kapı Türkçe saklanır, gösterilirken seatLabel ile çevrilir.
+  const tk = { id: 't' + Date.now().toString(36) + rand(99), eventId: e.id, seat: e.price === 0 ? 'Serbest giriş' : e.cat === 'workshop' ? `Masa ${1 + rand(8)}` : `${String.fromCharCode(65 + rand(8))}-${1 + rand(20)}`, gate: `Kapı ${1 + rand(3)}`, face: e.price || 0, paid, via, status: 'active' };
+  state.tickets.unshift(tk);
+  return tk;
 }
 
 const ACTIONS = {
@@ -813,14 +843,19 @@ const ACTIONS = {
   'exp-hours': (d) => { exp.hours = Number(d.h); render(); },
   sheet: (d) => openSheet(d.sheet, { id: d.id }),
   'close-sheet': () => closeSheet(),
-  bell: () => notify('Bildirimler açık', 'Yakınında yeni etkinlik olunca haber veririz.', '🔔'),
+  bell: () => notify(t('n.bellH'), t('n.bellB'), '🔔'),
   withdraw: () => {
-    if (state.cash <= 0) { notify('Bakiye yok', 'Bir bilet sattığında nakit bakiyen burada görünür.', '💳'); return; }
-    notify('Transfer talimatı alındı', `${TL(state.cash)} IBAN hesabına aktarılacak.`, '🏦');
+    if (state.cash <= 0) { notify(t('n.noBalH'), t('n.noBalB'), '💳'); return; }
+    notify(t('n.wdH'), t('n.wdB', { p: TL(state.cash) }), '🏦');
     state.cash = 0; save(); render();
   },
-  'use-location': () => { state.city = 'eskisehir'; save(); closeSheet(); render(); notify('Konumun bulundu', "Eskişehir'desin. Etkinlikleri buna göre getirdik.", '📍'); },
+  'use-location': () => { state.city = 'eskisehir'; save(); closeSheet(); render(); notify(t('n.locH'), t('n.locB'), '📍'); },
   'set-city': (d) => { state.city = d.id; save(); closeSheet(); render(); },
+  'set-lang': (d) => {
+    if (d.id === LANG) { closeSheet(); return; }
+    setLang(d.id); closeSheet(); render();
+    notify(t('n.langH'), t('n.langB'), LANGS.find((l) => l.id === LANG).flag);
+  },
   'pick-cat': (d, el) => { SH.cat = d.id; $('#f-cats').querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === el)); },
   'add-confirm': () => {
     const title = $('#f-title').value.trim(), venue = $('#f-venue').value.trim();
@@ -842,7 +877,7 @@ const ACTIONS = {
     state.jeton += JETON_PER_EVENT;
     state.city = city.id;
     save(); closeSheet(); render();
-    notify(`+${JETON_PER_EVENT} jeton kazandın`, `"${title}" topluluk etkinliği olarak yayında.`, '🪙');
+    notify(t('n.addH', { n: JETON_PER_EVENT }), t('n.addB', { t: title }), '🪙');
   },
   'sell-opt': (d) => { if (SH.opt !== d.opt) { SH.opt = d.opt; renderSheet(true); } },
   'sell-confirm': () => {
@@ -851,14 +886,14 @@ const ACTIONS = {
       tk.status = 'listed'; tk.listPrice = SH.price;
       state.listings.push({ id: 'u-' + tk.id, eventId: tk.eventId, seller: 'Sen', price: SH.price, ticketId: tk.id, mine: true });
       save(); closeSheet(); render();
-      notify('İlanın yayında', `${e.title} için ${TL(SH.price)} fiyatla alıcı aranıyor.`, '🔁');
+      notify(t('n.listH'), t('n.listB', { t: evTitle(e), p: TL(SH.price) }), '🔁');
       armSale(tk.id);
     } else {
       const amt = guaranteed(tk.face);
       tk.status = 'sold'; tk.soldVia = 'guaranteed'; tk.soldFor = amt;
       state.cash += amt;
       save(); closeSheet(); render();
-      notify('Biletin satıldı 🎉', `Kultour biletini aldı. ${TL(amt)} nakit bakiyene eklendi.`, '💸');
+      notify(t('n.soldH'), t('n.soldG', { p: TL(amt) }), '💸');
     }
   },
   unlist: (d) => {
@@ -867,13 +902,13 @@ const ACTIONS = {
     tk.status = 'active'; delete tk.listPrice;
     state.listings = state.listings.filter((l) => l.ticketId !== d.id);
     save(); render();
-    notify('İlan kaldırıldı', 'Biletin yine sende, etkinliğe gidebilirsin.', '🎟️');
+    notify(t('n.unlistH'), t('n.unlistB'), '🎟️');
   },
   buy: (d) => {
     const e = evById(d.id);
     if (e.price === 0 && !d.l) {
-      const t = addTicketFor(e, 'official', 0);
-      save(); render(); notify('Yerin ayrıldı', `${e.title} bileti Biletlerim'e eklendi.`, '🎟️');
+      addTicketFor(e, 'official', 0);
+      save(); render(); notify(t('n.reservedH'), t('n.reservedB', { t: evTitle(e) }), '🎟️');
       return;
     }
     openSheet('buy', { id: d.id, l: d.l || '' });
@@ -886,9 +921,9 @@ const ACTIONS = {
     const useJ = SH.jeton ? Math.min(state.jeton, price) : 0;
     state.jeton -= useJ;
     if (L) state.listings = state.listings.filter((x) => x.id !== L.id);
-    const t = addTicketFor(e, L ? 'resale' : 'official', price - useJ);
+    const tk = addTicketFor(e, L ? 'resale' : 'official', price - useJ);
     save();
-    SH.done = t.id;
+    SH.done = tk.id;
     renderSheet(true);
     render();
   },
@@ -911,7 +946,7 @@ $('#phone').addEventListener('input', (e) => {
     $('#sp').textContent = TL(SH.price);
     $('#sc').textContent = '−' + TL(SH.price - net);
     $('#sn').textContent = TL(net);
-    $('#sellBtn').textContent = `İlana çıkar · sana ${TL(net)} kalır`;
+    $('#sellBtn').textContent = t('sell.listBtn', { p: TL(net) });
   }
 });
 
@@ -943,7 +978,7 @@ function resetDemo() {
   P.seg = 'up';
   closeSheet(true); nav = [{ screen: 'home' }];
   render({ anim: 'fade', reset: true });
-  notify('Demo sıfırlandı', 'Tüm bilet ve bakiyeler başlangıç durumunda.', '↩️');
+  notify(t('n.resetH'), t('n.resetB'), '↩️');
 }
 
 /* ============================== Başlatma ============================== */
