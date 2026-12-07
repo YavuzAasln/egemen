@@ -1,0 +1,14 @@
+{
+  "name": "kultour-app",
+  "version": "1.0.0",
+  "description": "Kultour: etkinlik keşfi, etkinlik çevresi rotası ve bilet devri için mobil uygulama prototipi",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
